@@ -39,6 +39,7 @@ use ironcalc_base::{
 
 use crate::export::conditional_formatting::get_conditional_formatting_xml;
 use crate::export::styles_util::get_color_xml;
+use crate::export::data_validation::get_data_validations_xml;
 
 use super::{
     escape::escape_xml, value_metadata::get_value_metadata_attribute,
@@ -790,6 +791,8 @@ pub(crate) fn get_worksheet_xml(
         get_conditional_formatting_xml(&worksheet.conditional_formatting);
 
     let hyperlinks_section = get_hyperlinks_section(worksheet);
+    // CT_Worksheet: conditionalFormatting, then dataValidations, then hyperlinks.
+    let data_validations = get_data_validations_xml(&worksheet.data_validations);
 
     // The tab colour is read on import (`load_sheet_color`); without this it
     // was lost on every save. `<sheetPr>` comes first in a worksheet.
@@ -814,6 +817,7 @@ pub(crate) fn get_worksheet_xml(
   </sheetData>\
   {merge_cells_section}\
   {cf_sections}\
+  {data_validations}\
   {hyperlinks_section}\
   {cf_ext_lst}\
 </worksheet>"
