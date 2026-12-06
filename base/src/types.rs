@@ -378,8 +378,9 @@ pub struct Worksheet {
     pub conditional_formatting: Vec<ConditionalFormatting>,
     /// Hyperlinks in the worksheet, keyed by (row, column) of the cell they are attached to
     pub links: HashMap<(i32, i32), Link>,
-    /// Data validation rules (`<dataValidations>`). They are carried through
-    /// load and save; IronCalc does not evaluate them.
+    /// Data validation rules (`<dataValidations>`), carried through load and
+    /// save. List options and entries can be checked against them, see
+    /// `Model::check_data_validation`.
     pub data_validations: Vec<DataValidation>,
 }
 
@@ -389,7 +390,8 @@ pub struct Worksheet {
 ///
 /// Formulas are kept as written in the file, without a leading `=`. A list
 /// rule's literal options are a quoted string (`"a,b,c"`), as in the file.
-#[derive(Encode, Decode, Debug, PartialEq, Eq, Clone, Default)]
+#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Eq, Clone, Default)]
+#[serde(default)]
 pub struct DataValidation {
     /// Space separated list of ranges, e.g. `"B2:B10 D2"`.
     pub sqref: String,

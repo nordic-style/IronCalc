@@ -682,6 +682,43 @@ export type Link =
   | { type: "External"; target: string; tooltip?: string | null }
   | { type: "Internal"; location: string; tooltip?: string | null };
 
+/**
+ * A data validation rule as stored in the file (ECMA-376 dataValidation).
+ * Formulas have no leading "="; the literal options of a list are one quoted
+ * string ("\"a,b,c\""). Note that `show_drop_down` *hides* the in-cell arrow.
+ */
+export interface DataValidation {
+  sqref: string;
+  validation_type:
+    | "none"
+    | "whole"
+    | "decimal"
+    | "list"
+    | "date"
+    | "time"
+    | "textLength"
+    | "custom";
+  operator?: string | null;
+  formula1?: string | null;
+  formula2?: string | null;
+  allow_blank: boolean;
+  show_drop_down: boolean;
+  show_input_message: boolean;
+  show_error_message: boolean;
+  error_style?: "stop" | "warning" | "information" | null;
+  error_title?: string | null;
+  error?: string | null;
+  prompt_title?: string | null;
+  prompt?: string | null;
+}
+
+/** Why an entry was not accepted: `stop` refuses it, the others only tell. */
+export interface DataValidationFailure {
+  error_style: "stop" | "warning" | "information";
+  error_title: string | null;
+  error: string | null;
+}
+
 /** A link together with the cell (row, column) it is attached to. A dynamic
  * link is created by a formula like HYPERLINK: it cannot be edited or deleted,
  * only the formula can change it. */

@@ -12,7 +12,7 @@ use ironcalc_base::{
         types::Area,
         utils::{column_to_number, number_to_column, quote_name as quote_name_ic},
     },
-    types::{CellType, Color, Link, Style, StyleIncludes},
+    types::{CellType, Color, DataValidation, Link, Style, StyleIncludes},
     worksheet::NavigationDirection,
     BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
     COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEIGHT_FACTOR,
@@ -918,6 +918,105 @@ impl Model {
     pub fn delete_cell_link(&mut self, sheet: u32, row: i32, column: i32) -> Result<(), JsError> {
         self.model
             .delete_cell_link(sheet, row, column)
+            .map_err(to_js_error)
+    }
+
+    /// Returns the data validation rules of the sheet.
+    #[wasm_bindgen(
+        js_name = "getDataValidations",
+        unchecked_return_type = "DataValidation[]"
+    )]
+    pub fn get_data_validations(&self, sheet: u32) -> Result<JsValue, JsError> {
+        let rules = self
+            .model
+            .get_data_validations(sheet)
+            .map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&rules).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Returns the data validation rule of the cell or undefined.
+    #[wasm_bindgen(
+        js_name = "getDataValidation",
+        unchecked_return_type = "DataValidation | undefined"
+    )]
+    pub fn get_data_validation(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<JsValue, JsError> {
+        let rule = self
+            .model
+            .get_data_validation(sheet, row, column)
+            .map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&rule).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Returns the options of the cell's list rule, or undefined when the cell
+    /// has none or its source cannot be read.
+    #[wasm_bindgen(
+        js_name = "getDataValidationList",
+        unchecked_return_type = "string[] | undefined"
+    )]
+    pub fn get_data_validation_list(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+    ) -> Result<JsValue, JsError> {
+        let options = self
+            .model
+            .get_data_validation_list(sheet, row, column)
+            .map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&options).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Checks an entry against the cell's rule without storing it: undefined
+    /// when it is accepted.
+    #[wasm_bindgen(
+        js_name = "checkDataValidation",
+        unchecked_return_type = "DataValidationFailure | undefined"
+    )]
+    pub fn check_data_validation(
+        &self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        input: &str,
+    ) -> Result<JsValue, JsError> {
+        let failure = self
+            .model
+            .check_data_validation(sheet, row, column, input)
+            .map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&failure).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Sets the rule on the cells of the area; its `sqref` is ignored.
+    #[wasm_bindgen(js_name = "setDataValidation")]
+    pub fn set_data_validation(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Area")] area: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "DataValidation")] rule: JsValue,
+    ) -> Result<(), JsError> {
+        let area: Area =
+            serde_wasm_bindgen::from_value(area).map_err(|e| to_js_error(e.to_string()))?;
+        let rule: DataValidation =
+            serde_wasm_bindgen::from_value(rule).map_err(|e| to_js_error(e.to_string()))?;
+        self.model
+            .set_data_validation(&area, rule)
+            .map_err(to_js_error)
+    }
+
+    /// Removes every rule from the cells of the area.
+    #[wasm_bindgen(js_name = "deleteDataValidation")]
+    pub fn delete_data_validation(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Area")] area: JsValue,
+    ) -> Result<(), JsError> {
+        let area: Area =
+            serde_wasm_bindgen::from_value(area).map_err(|e| to_js_error(e.to_string()))?;
+        self.model
+            .delete_data_validation(&area)
             .map_err(to_js_error)
     }
 

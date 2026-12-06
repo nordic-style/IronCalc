@@ -7,8 +7,8 @@ use crate::{
     cf_types::CfRule,
     model::NamedFunctionEntry,
     types::{
-        Cell, Col, Color, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction, Row,
-        SheetState, Style, StyleIncludes, Theme, Worksheet,
+        Cell, Col, Color, DataValidation, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction,
+        Row, SheetState, Style, StyleIncludes, Theme, Worksheet,
     },
 };
 
@@ -350,6 +350,13 @@ pub(crate) enum Diff {
         sheet: u32,
         old_value: Vec<MergedCell>,
         new_value: Vec<MergedCell>,
+    },
+    /// Sets the full list of data validation rules of a sheet: apply installs
+    /// `new_value`, undo installs `old_value`.
+    SetDataValidations {
+        sheet: u32,
+        old_value: Vec<DataValidation>,
+        new_value: Vec<DataValidation>,
     },
 }
 

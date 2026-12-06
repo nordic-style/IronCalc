@@ -38,8 +38,8 @@ use ironcalc_base::{
 };
 
 use crate::export::conditional_formatting::get_conditional_formatting_xml;
-use crate::export::styles_util::get_color_xml;
 use crate::export::data_validation::get_data_validations_xml;
+use crate::export::styles_util::get_color_xml;
 
 use super::{
     escape::escape_xml, value_metadata::get_value_metadata_attribute,
