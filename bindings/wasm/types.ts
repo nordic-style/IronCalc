@@ -719,6 +719,68 @@ export interface DataValidationFailure {
   error: string | null;
 }
 
+export type ChartType =
+  | "column"
+  | "bar"
+  | "line"
+  | "area"
+  | "pie"
+  | "doughnut"
+  | "scatter";
+
+export type ChartGrouping = "clustered" | "stacked" | "percent_stacked";
+
+export type LegendPosition = "none" | "right" | "bottom" | "top" | "left";
+
+/**
+ * One series of a chart. References have no leading "=" and name their
+ * sheet ("Sheet1!$B$2:$B$9"); a name that is no reference is the name itself.
+ */
+export interface ChartSeries {
+  name?: string | null;
+  categories?: string | null;
+  values: string;
+  /** "RRGGBB"; none takes the palette's colour */
+  color?: string | null;
+}
+
+/** From a point in one cell to a point in another; rows and columns from 1, offsets in pixels. */
+export interface ChartAnchor {
+  from_row: number;
+  from_column: number;
+  from_row_offset: number;
+  from_column_offset: number;
+  to_row: number;
+  to_column: number;
+  to_row_offset: number;
+  to_column_offset: number;
+}
+
+export interface Chart {
+  /** Unique in the workbook */
+  id: number;
+  chart_type: ChartType;
+  grouping: ChartGrouping;
+  title?: string | null;
+  legend: LegendPosition;
+  series: ChartSeries[];
+  anchor: ChartAnchor;
+}
+
+/** The values of one series as the chart shows them. */
+export interface ChartSeriesData {
+  name: string;
+  color: string | null;
+  categories: string[];
+  /** The categories where they are numbers (the x values of a scatter chart) */
+  category_numbers: (number | null)[];
+  values: (number | null)[];
+}
+
+export interface ChartData {
+  series: ChartSeriesData[];
+}
+
 /** A link together with the cell (row, column) it is attached to. A dynamic
  * link is created by a formula like HYPERLINK: it cannot be edited or deleted,
  * only the formula can change it. */

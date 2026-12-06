@@ -251,7 +251,7 @@ impl Model<'_> {
 
     /// The cells a reference (`$A$1:$A$9`, `Lists!B2:B5`) or a defined name
     /// stands for, seen from `sheet`.
-    fn validation_source(&self, sheet: u32, formula: &str) -> Option<(u32, CellRect)> {
+    pub(crate) fn reference_rect(&self, sheet: u32, formula: &str) -> Option<(u32, CellRect)> {
         let formula = formula.trim().trim_start_matches('=');
         if let Ok(reference) =
             ParsedReference::parse_reference_formula(Some(sheet), formula, self.locale, |name| {
@@ -328,7 +328,7 @@ impl Model<'_> {
         if let Some(options) = literal_options(formula) {
             return Ok(Some(options));
         }
-        let (source_sheet, rect) = match self.validation_source(sheet, formula) {
+        let (source_sheet, rect) = match self.reference_rect(sheet, formula) {
             Some(source) => source,
             None => return Ok(None),
         };
@@ -359,7 +359,7 @@ impl Model<'_> {
         if let Ok(number) = formula.parse::<f64>() {
             return Some(number);
         }
-        let (source_sheet, rect) = self.validation_source(sheet, formula)?;
+        let (source_sheet, rect) = self.reference_rect(sheet, formula)?;
         match self
             .get_cell_value_by_index(source_sheet, rect.row_start, rect.column_start)
             .ok()?

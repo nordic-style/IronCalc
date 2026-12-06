@@ -1,3 +1,4 @@
+mod charts;
 mod conditional_formatting;
 mod data_validation;
 mod metadata;

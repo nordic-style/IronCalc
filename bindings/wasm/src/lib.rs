@@ -12,7 +12,7 @@ use ironcalc_base::{
         types::Area,
         utils::{column_to_number, number_to_column, quote_name as quote_name_ic},
     },
-    types::{CellType, Color, DataValidation, Link, Style, StyleIncludes},
+    types::{CellType, Chart, ChartType, Color, DataValidation, Link, Style, StyleIncludes},
     worksheet::NavigationDirection,
     BorderArea, ClipboardData, DefinedNameEntry, NamedFunctionEntry, UserModel as BaseModel,
     COLUMN_WIDTH_FACTOR, DEFAULT_COLUMN_WIDTH, DEFAULT_ROW_HEIGHT, ROW_HEIGHT_FACTOR,
@@ -1018,6 +1018,67 @@ impl Model {
         self.model
             .delete_data_validation(&area)
             .map_err(to_js_error)
+    }
+
+    /// Returns the charts of the sheet.
+    #[wasm_bindgen(js_name = "getCharts", unchecked_return_type = "Chart[]")]
+    pub fn get_charts(&self, sheet: u32) -> Result<JsValue, JsError> {
+        let charts = self.model.get_charts(sheet).map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&charts).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Returns what the chart shows: names, categories and values of its
+    /// series as they are in the cells now.
+    #[wasm_bindgen(js_name = "getChartData", unchecked_return_type = "ChartData")]
+    pub fn get_chart_data(&self, sheet: u32, id: u32) -> Result<JsValue, JsError> {
+        let data = self.model.get_chart_data(sheet, id).map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&data).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Adds the chart (its id is ignored) and returns the id it got.
+    #[wasm_bindgen(js_name = "addChart")]
+    pub fn add_chart(
+        &mut self,
+        sheet: u32,
+        #[wasm_bindgen(unchecked_param_type = "Chart")] chart: JsValue,
+    ) -> Result<u32, JsError> {
+        let chart: Chart =
+            serde_wasm_bindgen::from_value(chart).map_err(|e| to_js_error(e.to_string()))?;
+        self.model.add_chart(sheet, chart).map_err(to_js_error)
+    }
+
+    /// Adds a chart of the cells of the area, laid out as spreadsheets guess
+    /// it, and returns its id.
+    #[wasm_bindgen(js_name = "addChartFromArea")]
+    pub fn add_chart_from_area(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Area")] area: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "ChartType")] chart_type: JsValue,
+    ) -> Result<u32, JsError> {
+        let area: Area =
+            serde_wasm_bindgen::from_value(area).map_err(|e| to_js_error(e.to_string()))?;
+        let chart_type: ChartType =
+            serde_wasm_bindgen::from_value(chart_type).map_err(|e| to_js_error(e.to_string()))?;
+        self.model
+            .add_chart_from_area(&area, chart_type)
+            .map_err(to_js_error)
+    }
+
+    /// Replaces the chart with the same id.
+    #[wasm_bindgen(js_name = "updateChart")]
+    pub fn update_chart(
+        &mut self,
+        sheet: u32,
+        #[wasm_bindgen(unchecked_param_type = "Chart")] chart: JsValue,
+    ) -> Result<(), JsError> {
+        let chart: Chart =
+            serde_wasm_bindgen::from_value(chart).map_err(|e| to_js_error(e.to_string()))?;
+        self.model.update_chart(sheet, chart).map_err(to_js_error)
+    }
+
+    #[wasm_bindgen(js_name = "deleteChart")]
+    pub fn delete_chart(&mut self, sheet: u32, id: u32) -> Result<(), JsError> {
+        self.model.delete_chart(sheet, id).map_err(to_js_error)
     }
 
     /// Returns all the links in the worksheet sorted by (row, column).

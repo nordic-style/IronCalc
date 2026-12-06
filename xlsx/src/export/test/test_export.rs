@@ -642,3 +642,72 @@ fn data_validation_round_trips() {
     assert!(model.workbook.worksheets[1].data_validations.is_empty());
     fs::remove_file(temp_file_name).unwrap();
 }
+
+#[test]
+fn charts_round_trip() {
+    use ironcalc_base::types::{
+        Chart, ChartAnchor, ChartGrouping, ChartSeries, ChartType, LegendPosition,
+    };
+    let mut model = new_empty_model();
+    model.add_sheet("Zahlen & Daten").unwrap();
+    let series = |values: &str| ChartSeries {
+        name: Some("Sheet1!$B$1".to_string()),
+        categories: Some("Sheet1!$A$2:$A$4".to_string()),
+        values: values.to_string(),
+        color: Some("ED7D31".to_string()),
+    };
+    let anchor = ChartAnchor {
+        from_row: 2,
+        from_column: 4,
+        from_row_offset: 3.0,
+        from_column_offset: 10.0,
+        to_row: 14,
+        to_column: 9,
+        to_row_offset: 0.0,
+        to_column_offset: 0.0,
+    };
+    let mut charts = Vec::new();
+    for (index, chart_type) in [
+        ChartType::Column,
+        ChartType::Bar,
+        ChartType::Line,
+        ChartType::Area,
+        ChartType::Pie,
+        ChartType::Doughnut,
+        ChartType::Scatter,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        charts.push(Chart {
+            id: index as u32 + 1,
+            chart_type,
+            grouping: if index == 1 {
+                ChartGrouping::PercentStacked
+            } else {
+                ChartGrouping::Clustered
+            },
+            title: (index % 2 == 0).then(|| format!("Diagramm <{index}> & Co")),
+            legend: if index == 3 {
+                LegendPosition::None
+            } else {
+                LegendPosition::Bottom
+            },
+            series: vec![series("Sheet1!$B$2:$B$4"), series("Sheet1!$C$2:$C$4")],
+            anchor: anchor.clone(),
+        });
+    }
+    // The second sheet's chart gets its own drawing part
+    let mut other = charts[0].clone();
+    other.id = 8;
+    other.series[0].name = Some("Umsatz".to_string());
+    model.workbook.worksheets[0].charts = charts.clone();
+    model.workbook.worksheets[1].charts = vec![other.clone()];
+    model.evaluate();
+    let temp_file_name = "temp_file_test_charts.xlsx";
+    save_to_xlsx(&model, temp_file_name).unwrap();
+    let model = load_from_xlsx(temp_file_name, "en", "UTC", "en").unwrap();
+    fs::remove_file(temp_file_name).unwrap();
+    assert_eq!(model.workbook.worksheets[0].charts, charts);
+    assert_eq!(model.workbook.worksheets[1].charts, vec![other]);
+}

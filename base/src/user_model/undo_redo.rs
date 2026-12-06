@@ -703,6 +703,13 @@ impl<'a> UserModel<'a> {
                 } => {
                     self.model.workbook.worksheet_mut(*sheet)?.data_validations = old_value.clone();
                 }
+                Diff::SetCharts {
+                    sheet,
+                    old_value,
+                    new_value: _,
+                } => {
+                    self.model.workbook.worksheet_mut(*sheet)?.charts = old_value.clone();
+                }
             }
         }
         if needs_evaluation {
@@ -1204,6 +1211,13 @@ impl<'a> UserModel<'a> {
                     new_value,
                 } => {
                     self.model.workbook.worksheet_mut(*sheet)?.data_validations = new_value.clone();
+                }
+                Diff::SetCharts {
+                    sheet,
+                    old_value: _,
+                    new_value,
+                } => {
+                    self.model.workbook.worksheet_mut(*sheet)?.charts = new_value.clone();
                 }
             }
         }

@@ -382,6 +382,92 @@ pub struct Worksheet {
     /// save. List options and entries can be checked against them, see
     /// `Model::check_data_validation`.
     pub data_validations: Vec<DataValidation>,
+    /// Charts drawn over the cells of the worksheet.
+    pub charts: Vec<Chart>,
+}
+
+/// The kinds of charts IronCalc keeps. ECMA-376-1:2016 section 21.2.2:
+/// `barChart` (`barDir` `col` or `bar`), `lineChart`, `areaChart`,
+/// `pieChart`, `doughnutChart` and `scatterChart`.
+#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ChartType {
+    #[default]
+    Column,
+    Bar,
+    Line,
+    Area,
+    Pie,
+    Doughnut,
+    Scatter,
+}
+
+/// How the series of a column, bar, line or area chart relate (`grouping`).
+#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartGrouping {
+    /// Side by side (columns and bars) or on their own (lines and areas)
+    #[default]
+    Clustered,
+    /// On top of each other
+    Stacked,
+    /// On top of each other, as shares of 100 %
+    PercentStacked,
+}
+
+#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Eq, Clone, Copy, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum LegendPosition {
+    None,
+    #[default]
+    Right,
+    Bottom,
+    Top,
+    Left,
+}
+
+/// One series of a chart. References are formulas without a leading `=`,
+/// written with the sheet name as in the file (`Sheet1!$B$2:$B$9`).
+#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Eq, Clone, Default)]
+#[serde(default)]
+pub struct ChartSeries {
+    /// A reference to the cell with the name, or the name itself
+    pub name: Option<String>,
+    /// The categories (the x values of a scatter chart)
+    pub categories: Option<String>,
+    pub values: String,
+    /// Fill or line colour as `RRGGBB`; `None` takes the palette's
+    pub color: Option<String>,
+}
+
+/// Where a chart lies: from a point in one cell to a point in another, as
+/// `xdr:twoCellAnchor` (ECMA-376-1:2016 section 20.5.2.33). Rows and columns
+/// count from 1, offsets are pixels from the top left corner of the cell.
+#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Clone, Default)]
+#[serde(default)]
+pub struct ChartAnchor {
+    pub from_row: i32,
+    pub from_column: i32,
+    pub from_row_offset: f64,
+    pub from_column_offset: f64,
+    pub to_row: i32,
+    pub to_column: i32,
+    pub to_row_offset: f64,
+    pub to_column_offset: f64,
+}
+
+/// A chart drawn over the cells of a worksheet.
+#[derive(Serialize, Deserialize, Encode, Decode, Debug, PartialEq, Clone, Default)]
+#[serde(default)]
+pub struct Chart {
+    /// Unique in the workbook; given when the chart is added
+    pub id: u32,
+    pub chart_type: ChartType,
+    pub grouping: ChartGrouping,
+    pub title: Option<String>,
+    pub legend: LegendPosition,
+    pub series: Vec<ChartSeries>,
+    pub anchor: ChartAnchor,
 }
 
 /// One data validation rule.

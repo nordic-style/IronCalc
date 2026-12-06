@@ -60,6 +60,7 @@ impl<'a> Model<'a> {
             conditional_formatting: vec![],
             links: HashMap::new(),
             data_validations: vec![],
+            charts: vec![],
         }
     }
 

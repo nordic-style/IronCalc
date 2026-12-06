@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use super::charts::{end_anchor, load_drawing_charts, resolve_part_target, DrawingChart};
 use super::data_validation::load_data_validations;
 use ironcalc_base::expressions::parser::{
     new_parser_english, static_analysis::add_implicit_intersection, Parser,
@@ -677,20 +678,27 @@ pub(super) fn get_cell_from_excel(
     }
 }
 
+/// What the rels of a sheet bring: its comments, its hyperlink targets by
+/// relationship id and the charts of its drawing, each with the size of a
+/// one-cell anchor.
+type SheetRels = (Vec<Comment>, HashMap<String, String>, Vec<DrawingChart>);
+
 fn load_sheet_rels<R: Read + std::io::Seek>(
     archive: &mut zip::read::ZipArchive<R>,
     path: &str,
     tables: &mut HashMap<String, Table>,
     sheet_name: &str,
-) -> Result<(Vec<Comment>, HashMap<String, String>), XlsxError> {
+) -> Result<SheetRels, XlsxError> {
     // ...xl/worksheets/sheet6.xml -> xl/worksheets/_rels/sheet6.xml.rels
     let mut comments = Vec::new();
     // relationship id ("rId4") -> target of the hyperlink
     let mut hyperlinks = HashMap::new();
+    let mut charts = Vec::new();
+    let sheet_path = path;
     let (folder, file_name) = path.rsplit_once('/').unwrap_or(("", path));
     let file = archive.by_name(&resolve_target(folder, &format!("_rels/{file_name}.rels")));
     if file.is_err() {
-        return Ok((comments, hyperlinks));
+        return Ok((comments, hyperlinks, charts));
     }
     let doc = XmlNode::parse(BufReader::new(file?))?;
 
@@ -712,9 +720,12 @@ fn load_sheet_rels<R: Read + std::io::Seek>(
             let path = resolve_target(folder, get_attribute(rel, "Target")?);
             let table = load_table(archive, &path, sheet_name)?;
             tables.insert(table.name.clone(), table);
+        } else if t.ends_with("/drawing") {
+            let target = get_attribute(rel, "Target")?;
+            charts = load_drawing_charts(archive, &resolve_part_target(sheet_path, target))?;
         }
     }
-    Ok((comments, hyperlinks))
+    Ok((comments, hyperlinks, charts))
 }
 
 /// Maximum number of cells a single `<hyperlink>` range is expanded to
@@ -898,6 +909,9 @@ pub(super) struct SheetSettings {
     pub comments: Vec<Comment>,
     /// hyperlink relationships in the sheet rels: relationship id -> target
     pub hyperlink_rels: HashMap<String, String>,
+    /// the charts of the sheet's drawing, not numbered yet, each with the
+    /// size of a one-cell anchor
+    pub charts: Vec<DrawingChart>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -972,7 +986,7 @@ pub(super) fn load_sheet<R: Read + std::io::Seek>(
     // pageSetup
     // <pageSetup orientation="portrait" r:id="rId1"/>
 
-    Ok(Worksheet {
+    let mut worksheet = Worksheet {
         dimension,
         cols,
         rows,
@@ -990,7 +1004,22 @@ pub(super) fn load_sheet<R: Read + std::io::Seek>(
         conditional_formatting,
         links,
         data_validations,
-    })
+        charts: vec![],
+    };
+    // A one-cell anchor ends where its size reaches across the sheet's
+    // columns and rows.
+    for (mut chart, size) in settings.charts {
+        if let Some(size) = size {
+            end_anchor(
+                &mut chart.anchor,
+                size,
+                |column| worksheet.get_column_width(column).unwrap_or(0.0),
+                |row| worksheet.row_height(row).unwrap_or(0.0),
+            );
+        }
+        worksheet.charts.push(chart);
+    }
+    Ok(worksheet)
 }
 
 /// The relationship a `<sheet>` points at through its `r:id`. The standard says it
@@ -1044,7 +1073,7 @@ pub(super) fn load_sheets<R: Read + std::io::Seek>(
         let rel = sheet_relationship(rels, sheet_name, rel_id)?;
         if rel.rel_type.ends_with("worksheet") {
             let path = resolve_target("xl", &rel.target);
-            let (comments, hyperlink_rels) = sheet_rels
+            let (comments, hyperlink_rels, charts) = sheet_rels
                 .get(rel_id)
                 .ok_or_else(|| XlsxError::Xml("Corrupt XML structure".to_string()))?;
             let settings = SheetSettings {
@@ -1053,6 +1082,7 @@ pub(super) fn load_sheets<R: Read + std::io::Seek>(
                 state: state.clone(),
                 comments: comments.to_vec(),
                 hyperlink_rels: hyperlink_rels.clone(),
+                charts: charts.to_vec(),
             };
             let s = load_sheet(
                 archive,
@@ -1067,6 +1097,14 @@ pub(super) fn load_sheets<R: Read + std::io::Seek>(
                 dxfs,
             )?;
             sheets.push(s);
+        }
+    }
+    // Chart ids are unique in the workbook
+    let mut chart_id = 0;
+    for sheet in &mut sheets {
+        for chart in &mut sheet.charts {
+            chart_id += 1;
+            chart.id = chart_id;
         }
     }
     Ok(sheets)

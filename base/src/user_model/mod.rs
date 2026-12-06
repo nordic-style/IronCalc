@@ -4,6 +4,7 @@ mod autofill;
 mod border;
 mod border_utils;
 mod cells_block;
+mod charts;
 mod clipboard;
 mod common;
 mod conditional_formatting;

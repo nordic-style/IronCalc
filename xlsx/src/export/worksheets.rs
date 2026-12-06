@@ -162,9 +162,24 @@ fn get_tooltip_attribute(tooltip: &Option<String>) -> String {
     }
 }
 
+/// The relationship id of the worksheet's drawing: after those of the
+/// external links.
+pub(crate) fn drawing_relationship_id(worksheet: &Worksheet) -> String {
+    let external_links = worksheet
+        .links
+        .values()
+        .filter(|link| matches!(link, Link::External { .. }))
+        .count();
+    format!("rId{}", external_links + 1)
+}
+
 /// The rels part of the worksheet (`xl/worksheets/_rels/sheetN.xml.rels`) holding one
-/// relationship per external link, or `None` if the worksheet has no external links.
-pub(crate) fn get_worksheet_xml_rels(worksheet: &Worksheet) -> Option<String> {
+/// relationship per external link and one for the drawing `drawingN.xml` with
+/// the charts, or `None` if the worksheet has neither.
+pub(crate) fn get_worksheet_xml_rels(
+    worksheet: &Worksheet,
+    drawing: Option<usize>,
+) -> Option<String> {
     let mut relationships_str: Vec<String> = vec![];
     let mut rel_id = 0;
     for (_, link) in get_sorted_links(worksheet) {
@@ -175,6 +190,12 @@ pub(crate) fn get_worksheet_xml_rels(worksheet: &Worksheet) -> Option<String> {
                 "<Relationship Id=\"rId{rel_id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"{target}\" TargetMode=\"External\"/>"
             ));
         }
+    }
+    if let Some(number) = drawing {
+        relationships_str.push(format!(
+            "<Relationship Id=\"{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{number}.xml\"/>",
+            drawing_relationship_id(worksheet)
+        ));
     }
     if relationships_str.is_empty() {
         return None;
@@ -229,6 +250,7 @@ pub(crate) fn get_worksheet_xml(
     dimension: &str,
     is_sheet_selected: bool,
     selected_cell: (i32, i32),
+    has_drawing: bool,
 ) -> String {
     let mut sheet_data_str: Vec<String> = vec![];
     let mut cols_str: Vec<String> = vec![];
@@ -793,6 +815,13 @@ pub(crate) fn get_worksheet_xml(
     let hyperlinks_section = get_hyperlinks_section(worksheet);
     // CT_Worksheet: conditionalFormatting, then dataValidations, then hyperlinks.
     let data_validations = get_data_validations_xml(&worksheet.data_validations);
+    // CT_Worksheet: the drawing comes after the hyperlinks (and the page
+    // setup IronCalc does not write), before extLst.
+    let drawing = if has_drawing {
+        format!("<drawing r:id=\"{}\"/>", drawing_relationship_id(worksheet))
+    } else {
+        String::new()
+    };
 
     // The tab colour is read on import (`load_sheet_color`); without this it
     // was lost on every save. `<sheetPr>` comes first in a worksheet.
@@ -819,6 +848,7 @@ pub(crate) fn get_worksheet_xml(
   {cf_sections}\
   {data_validations}\
   {hyperlinks_section}\
+  {drawing}\
   {cf_ext_lst}\
 </worksheet>"
     )

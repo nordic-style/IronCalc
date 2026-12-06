@@ -7,8 +7,8 @@ use crate::{
     cf_types::CfRule,
     model::NamedFunctionEntry,
     types::{
-        Cell, Col, Color, DataValidation, DateSystem, FocusOnOpen, Link, MergedCell, NamedFunction,
-        Row, SheetState, Style, StyleIncludes, Theme, Worksheet,
+        Cell, Chart, Col, Color, DataValidation, DateSystem, FocusOnOpen, Link, MergedCell,
+        NamedFunction, Row, SheetState, Style, StyleIncludes, Theme, Worksheet,
     },
 };
 
@@ -357,6 +357,13 @@ pub(crate) enum Diff {
         sheet: u32,
         old_value: Vec<DataValidation>,
         new_value: Vec<DataValidation>,
+    },
+    /// Sets the full list of charts of a sheet: apply installs `new_value`,
+    /// undo installs `old_value`.
+    SetCharts {
+        sheet: u32,
+        old_value: Vec<Chart>,
+        new_value: Vec<Chart>,
     },
 }
 

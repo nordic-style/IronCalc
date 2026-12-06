@@ -31,6 +31,7 @@ pub mod builtin_styles;
 pub mod calc_result;
 pub mod cell;
 pub mod cf_types;
+pub mod charts;
 pub mod colors;
 pub mod data_validation;
 pub mod expressions;

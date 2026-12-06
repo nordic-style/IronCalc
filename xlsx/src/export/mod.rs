@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod _rels;
+mod charts;
 mod conditional_formatting;
 mod data_validation;
 pub(crate) mod doc_props;
@@ -47,6 +48,26 @@ fn get_content_types_xml(workbook: &Workbook, has_value_metadata: bool) -> Strin
             worksheet + 1
         );
         content.push(sheet);
+    }
+    let sheets_with_charts = workbook
+        .worksheets
+        .iter()
+        .filter(|worksheet| !worksheet.charts.is_empty())
+        .count();
+    for drawing in 1..=sheets_with_charts {
+        content.push(format!(
+            r#"<Override PartName="/xl/drawings/drawing{drawing}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#
+        ));
+    }
+    let charts: usize = workbook
+        .worksheets
+        .iter()
+        .map(|worksheet| worksheet.charts.len())
+        .sum();
+    for chart in 1..=charts {
+        content.push(format!(
+            r#"<Override PartName="/xl/charts/chart{chart}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#
+        ));
     }
     content.push(
         r#"<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"#.to_string(),
@@ -160,11 +181,49 @@ pub fn save_xlsx_to_writer<W: Write + Seek>(model: &Model, writer: W) -> Result<
         workbook_xml_rels::get_workbook_xml_rels(workbook, has_value_metadata).as_bytes(),
     )?;
 
+    // The drawing part of every sheet with charts (drawing1.xml, ...) and
+    // the number of each of its charts in the workbook (chart1.xml, ...)
+    let mut drawings: Vec<Option<(usize, Vec<usize>)>> = Vec::new();
+    let mut drawing_count = 0;
+    let mut chart_count = 0;
+    for worksheet in &workbook.worksheets {
+        if worksheet.charts.is_empty() {
+            drawings.push(None);
+            continue;
+        }
+        drawing_count += 1;
+        let numbers = (chart_count + 1..=chart_count + worksheet.charts.len()).collect();
+        chart_count += worksheet.charts.len();
+        drawings.push(Some((drawing_count, numbers)));
+    }
+    if drawing_count > 0 {
+        zip.add_directory("xl/drawings", options)?;
+        zip.add_directory("xl/drawings/_rels", options)?;
+        zip.add_directory("xl/charts", options)?;
+        for (worksheet, drawing) in workbook.worksheets.iter().zip(&drawings) {
+            let Some((number, chart_numbers)) = drawing else {
+                continue;
+            };
+            zip.start_file(format!("xl/drawings/drawing{number}.xml"), options)?;
+            zip.write_all(charts::get_drawing_xml(&worksheet.charts).as_bytes())?;
+            zip.start_file(
+                format!("xl/drawings/_rels/drawing{number}.xml.rels"),
+                options,
+            )?;
+            zip.write_all(charts::get_drawing_xml_rels(chart_numbers).as_bytes())?;
+            for (chart, chart_number) in worksheet.charts.iter().zip(chart_numbers) {
+                zip.start_file(format!("xl/charts/chart{chart_number}.xml"), options)?;
+                zip.write_all(charts::get_chart_xml(chart).as_bytes())?;
+            }
+        }
+    }
+
     zip.add_directory("xl/worksheets", options)?;
-    // sheet rels parts (one per sheet with external hyperlinks)
+    // sheet rels parts (one per sheet with external hyperlinks or charts)
     let mut has_worksheet_rels = false;
     for (sheet_index, worksheet) in workbook.worksheets.iter().enumerate() {
-        if let Some(rels_xml) = worksheets::get_worksheet_xml_rels(worksheet) {
+        let drawing = drawings[sheet_index].as_ref().map(|(number, _)| *number);
+        if let Some(rels_xml) = worksheets::get_worksheet_xml_rels(worksheet, drawing) {
             if !has_worksheet_rels {
                 zip.add_directory("xl/worksheets/_rels", options)?;
                 has_worksheet_rels = true;
@@ -201,6 +260,7 @@ pub fn save_xlsx_to_writer<W: Write + Seek>(model: &Model, writer: W) -> Result<
                 sheet_dimension_str,
                 is_sheet_selected,
                 selected_cell,
+                drawings[sheet_index].is_some(),
             )
             .as_bytes(),
         )?;
