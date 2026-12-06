@@ -711,3 +711,50 @@ fn charts_round_trip() {
     assert_eq!(model.workbook.worksheets[0].charts, charts);
     assert_eq!(model.workbook.worksheets[1].charts, vec![other]);
 }
+
+#[test]
+fn notes_round_trip() {
+    use ironcalc_base::types::Comment;
+    use std::io::Read;
+    let mut model = new_empty_model();
+    model.add_sheet("Zweites").unwrap();
+    model.add_sheet("Drittes").unwrap();
+    let note = |cell_ref: &str, text: &str, author: &str| Comment {
+        text: text.to_string(),
+        author_name: author.to_string(),
+        author_id: None,
+        cell_ref: cell_ref.to_string(),
+    };
+    let first = vec![
+        note("B3", "Bitte prüfen <bis Freitag> & melden", "Anna Beispiel"),
+        note("D10", "Zwei\nZeilen", "Ben Muster"),
+        note("A1", "Ohne Autor", ""),
+    ];
+    let third = vec![note("C2", "Auf dem dritten Blatt", "Anna Beispiel")];
+    model.workbook.worksheets[0].comments = first.clone();
+    model.workbook.worksheets[2].comments = third.clone();
+    model
+        .set_user_input(0, 1, 1, "https://example.com".to_string())
+        .unwrap();
+    model.evaluate();
+    let temp_file_name = "temp_file_test_notes.xlsx";
+    save_to_xlsx(&model, temp_file_name).unwrap();
+    let mut archive = zip::ZipArchive::new(fs::File::open(temp_file_name).unwrap()).unwrap();
+    let mut read = |name: &str| {
+        let mut text = String::new();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        text
+    };
+    assert!(read("[Content_Types].xml").contains("/xl/comments2.xml"));
+    assert!(read("xl/worksheets/sheet3.xml").contains("<legacyDrawing r:id=\"rId2\"/>"));
+    assert!(read("xl/drawings/vmlDrawing2.vml").contains("<x:Row>1</x:Row><x:Column>2</x:Column>"));
+    let model = load_from_xlsx(temp_file_name, "en", "UTC", "en").unwrap();
+    fs::remove_file(temp_file_name).unwrap();
+    assert_eq!(model.workbook.worksheets[0].comments, first);
+    assert!(model.workbook.worksheets[1].comments.is_empty());
+    assert_eq!(model.workbook.worksheets[2].comments, third);
+}

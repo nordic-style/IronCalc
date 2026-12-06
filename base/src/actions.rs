@@ -13,6 +13,7 @@ use crate::language::get_default_language;
 use crate::locale::get_default_locale;
 use crate::model::{CellStructure, Model};
 use crate::types::{ArrayKind, Cell, FormulaValue, Link, MergedCell, Worksheet};
+use crate::user_model::comments::{comment_cell, comment_reference};
 
 /// A formula that was rewritten when rows or columns were deleted: where its
 /// cell was before the delete and the shared formula it had there. Undoing
@@ -84,6 +85,37 @@ where
         .into_iter()
         .filter_map(|((row, column), link)| map(row, column).map(|key| (key, link)))
         .collect();
+}
+
+/// Applies `map` to the cell of every note in the worksheet, as
+/// `displace_links` does for links.
+fn displace_comments<F>(worksheet: &mut Worksheet, map: F)
+where
+    F: Fn(i32, i32) -> Option<(i32, i32)>,
+{
+    let comments = std::mem::take(&mut worksheet.comments);
+    worksheet.comments = comments
+        .into_iter()
+        .filter_map(|mut comment| {
+            // A note whose reference is not a single cell stays as it is.
+            let Some((row, column)) = comment_cell(&comment) else {
+                return Some(comment);
+            };
+            let (row, column) = map(row, column)?;
+            comment.cell_ref = comment_reference(row, column)?;
+            Some(comment)
+        })
+        .collect();
+}
+
+/// Links and notes follow their cells alike when rows or columns are
+/// inserted or deleted.
+fn displace_links_and_comments<F>(worksheet: &mut Worksheet, map: F)
+where
+    F: Fn(i32, i32) -> Option<(i32, i32)>,
+{
+    displace_links(worksheet, &map);
+    displace_comments(worksheet, &map);
 }
 
 /// Applies `map` to the corners (first row, first column, last row, last column)
@@ -766,7 +798,7 @@ impl<'a> Model<'a> {
             .displace_columns(column, column_count);
 
         // Links move with their cells
-        displace_links(self.workbook.worksheet_mut(sheet)?, |r, c| {
+        displace_links_and_comments(self.workbook.worksheet_mut(sheet)?, |r, c| {
             if c >= column {
                 Some((r, c + column_count))
             } else {
@@ -893,7 +925,7 @@ impl<'a> Model<'a> {
             .displace_columns(column_end + 1, -column_count);
 
         // Links move with their cells; the links of the deleted columns are removed
-        displace_links(self.workbook.worksheet_mut(sheet)?, |r, c| {
+        displace_links_and_comments(self.workbook.worksheet_mut(sheet)?, |r, c| {
             if c < column_start {
                 Some((r, c))
             } else if c <= column_end {
@@ -1151,7 +1183,7 @@ impl<'a> Model<'a> {
         self.workbook.worksheets[sheet as usize].rows = new_rows;
 
         // Links move with their cells
-        displace_links(self.workbook.worksheet_mut(sheet)?, |r, c| {
+        displace_links_and_comments(self.workbook.worksheet_mut(sheet)?, |r, c| {
             if r >= row {
                 Some((r + row_count, c))
             } else {
@@ -1255,7 +1287,7 @@ impl<'a> Model<'a> {
         self.workbook.worksheets[sheet as usize].rows = new_rows;
 
         // Links move with their cells; the links of the deleted rows are removed
-        displace_links(self.workbook.worksheet_mut(sheet)?, |r, c| {
+        displace_links_and_comments(self.workbook.worksheet_mut(sheet)?, |r, c| {
             if r < row {
                 Some((r, c))
             } else if r < row + row_count {
@@ -1323,6 +1355,17 @@ impl<'a> Model<'a> {
             .filter(|(&(_, c), _)| c == column)
             .map(|(&(r, _), link)| (r, link.clone()))
             .collect();
+        displace_comments(worksheet, |r, c| {
+            if c == column {
+                Some((r, target_column))
+            } else if delta > 0 && c > column && c <= target_column {
+                Some((r, c - 1))
+            } else if delta < 0 && c >= target_column && c < column {
+                Some((r, c + 1))
+            } else {
+                Some((r, c))
+            }
+        });
         displace_links(worksheet, |r, c| {
             if c == column {
                 None
@@ -1479,6 +1522,17 @@ impl<'a> Model<'a> {
             .filter(|(&(r, _), _)| r == row)
             .map(|(&(_, c), link)| (c, link.clone()))
             .collect();
+        displace_comments(worksheet, |r, c| {
+            if r == row {
+                Some((target_row, c))
+            } else if delta > 0 && r > row && r <= target_row {
+                Some((r - 1, c))
+            } else if delta < 0 && r >= target_row && r < row {
+                Some((r + 1, c))
+            } else {
+                Some((r, c))
+            }
+        });
         displace_links(worksheet, |r, c| {
             if r == row {
                 None

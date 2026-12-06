@@ -1092,6 +1092,53 @@ impl Model {
         self.model.delete_chart(sheet, id).map_err(to_js_error)
     }
 
+    /// Returns the notes of the sheet.
+    #[wasm_bindgen(js_name = "getComments", unchecked_return_type = "CellComment[]")]
+    pub fn get_comments(&self, sheet: u32) -> Result<JsValue, JsError> {
+        let comments = self.model.get_comments(sheet).map_err(to_js_error)?;
+        serde_wasm_bindgen::to_value(&comments).map_err(|e| to_js_error(e.to_string()))
+    }
+
+    /// Returns the note on the cell, or `null`.
+    #[wasm_bindgen(js_name = "getComment", unchecked_return_type = "CellComment | null")]
+    pub fn get_comment(&self, sheet: u32, row: i32, column: i32) -> Result<JsValue, JsError> {
+        match self
+            .model
+            .get_comment(sheet, row, column)
+            .map_err(to_js_error)?
+        {
+            Some(comment) => {
+                serde_wasm_bindgen::to_value(&comment).map_err(|e| to_js_error(e.to_string()))
+            }
+            None => Ok(JsValue::NULL),
+        }
+    }
+
+    /// Puts a note on the cell, replacing the one it has; an empty text
+    /// removes it.
+    #[wasm_bindgen(js_name = "setComment")]
+    pub fn set_comment(
+        &mut self,
+        sheet: u32,
+        row: i32,
+        column: i32,
+        text: &str,
+        author_name: &str,
+        author_id: Option<String>,
+    ) -> Result<(), JsError> {
+        self.model
+            .set_comment(sheet, row, column, text, author_name, author_id)
+            .map_err(to_js_error)
+    }
+
+    /// Removes the note on the cell, if it has one.
+    #[wasm_bindgen(js_name = "deleteComment")]
+    pub fn delete_comment(&mut self, sheet: u32, row: i32, column: i32) -> Result<(), JsError> {
+        self.model
+            .delete_comment(sheet, row, column)
+            .map_err(to_js_error)
+    }
+
     /// Returns all the links in the worksheet sorted by (row, column).
     #[wasm_bindgen(js_name = "getLinks", unchecked_return_type = "CellLink[]")]
     pub fn get_links(&self, sheet: u32) -> Result<JsValue, JsError> {

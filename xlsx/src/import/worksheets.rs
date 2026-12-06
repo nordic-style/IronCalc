@@ -347,32 +347,70 @@ fn load_comments<R: Read + std::io::Seek>(
     let mut comments = Vec::new();
     let file = archive.by_name(path)?;
     let doc = XmlNode::parse(BufReader::new(file))?;
-    let ws = &doc;
-    let comment_list = ws
+    let authors: Vec<String> = doc
+        .child("authors")
+        .map(|authors| {
+            authors
+                .children()
+                .filter(|n| n.has_tag_name("author"))
+                .map(|n| n.text().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    let Some(comment_list) = doc.child("commentList") else {
+        return Ok(comments);
+    };
+    for comment in comment_list
         .children()
-        .filter(|n| n.has_tag_name("commentList"))
-        .collect::<Vec<&XmlNode>>();
-    if comment_list.len() == 1 {
-        for comment in comment_list[0].children() {
-            let text = comment
-                .descendants()
-                .filter(|n| n.has_tag_name("t"))
-                // An empty `<t/>` has no text: it contributes nothing
-                .filter_map(|n| n.text())
-                .collect::<String>();
-            let cell_ref = get_attribute(comment, "ref")?.to_string();
-            // TODO: Read author_name from the list of authors
-            let author_name = "".to_string();
-            comments.push(Comment {
-                text,
-                author_name,
-                author_id: None,
-                cell_ref,
-            });
-        }
+        .filter(|n| n.has_tag_name("comment"))
+    {
+        let cell_ref = get_attribute(comment, "ref")?.to_string();
+        let author_name = comment
+            .attribute("authorId")
+            .and_then(|id| id.parse::<usize>().ok())
+            .and_then(|id| authors.get(id))
+            .map(|author| author.to_string())
+            .unwrap_or_default();
+        let text = comment_text(comment, &author_name);
+        comments.push(Comment {
+            text,
+            author_name,
+            author_id: None,
+            cell_ref,
+        });
     }
 
     Ok(comments)
+}
+
+/// The text of a note. Excel starts a note with the name of its author in
+/// bold, a colon and a line break; that heading is left out, the author is
+/// kept on its own.
+fn comment_text(comment: &XmlNode, author_name: &str) -> String {
+    let Some(text) = comment.child("text") else {
+        return String::new();
+    };
+    let text_of = |node: &XmlNode| -> String {
+        node.children()
+            .filter(|n| n.has_tag_name("t"))
+            .filter_map(|n| n.text())
+            .collect()
+    };
+    let runs: Vec<&XmlNode> = text.children().filter(|n| n.has_tag_name("r")).collect();
+    if runs.is_empty() {
+        return text_of(text);
+    }
+    let mut parts: Vec<String> = runs.iter().map(|run| text_of(run)).collect();
+    let bold = runs[0]
+        .child("rPr")
+        .is_some_and(|properties| properties.child("b").is_some());
+    if bold && !author_name.is_empty() && parts[0] == format!("{author_name}:") {
+        parts.remove(0);
+        if let Some(rest) = parts.first().and_then(|first| first.strip_prefix('\n')) {
+            parts[0] = rest.to_string();
+        }
+    }
+    parts.concat()
 }
 
 #[derive(Error, Debug, PartialEq)]

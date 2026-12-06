@@ -7,8 +7,8 @@ use crate::{
     cf_types::CfRule,
     model::NamedFunctionEntry,
     types::{
-        Cell, Chart, Col, Color, DataValidation, DateSystem, FocusOnOpen, Link, MergedCell,
-        NamedFunction, Row, SheetState, Style, StyleIncludes, Theme, Worksheet,
+        Cell, Chart, Col, Color, Comment, DataValidation, DateSystem, FocusOnOpen, Link,
+        MergedCell, NamedFunction, Row, SheetState, Style, StyleIncludes, Theme, Worksheet,
     },
 };
 
@@ -364,6 +364,15 @@ pub(crate) enum Diff {
         sheet: u32,
         old_value: Vec<Chart>,
         new_value: Vec<Chart>,
+    },
+    /// Sets the full list of notes of a sheet: apply installs `new_value`,
+    /// undo installs `old_value`. Structural actions displace notes on their
+    /// own and push this diff with `old_value == new_value`, as they do for
+    /// merged cells, so that undo restores the exact previous list.
+    SetComments {
+        sheet: u32,
+        old_value: Vec<Comment>,
+        new_value: Vec<Comment>,
     },
 }
 

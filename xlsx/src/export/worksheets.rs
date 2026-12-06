@@ -173,12 +173,29 @@ pub(crate) fn drawing_relationship_id(worksheet: &Worksheet) -> String {
     format!("rId{}", external_links + 1)
 }
 
+/// The relationship ids of the worksheet's notes and their VML drawing:
+/// after those of the external links and the drawing.
+pub(crate) fn comments_relationship_ids(
+    worksheet: &Worksheet,
+    has_drawing: bool,
+) -> (String, String) {
+    let external_links = worksheet
+        .links
+        .values()
+        .filter(|link| matches!(link, Link::External { .. }))
+        .count();
+    let first = external_links + usize::from(has_drawing) + 1;
+    (format!("rId{first}"), format!("rId{}", first + 1))
+}
+
 /// The rels part of the worksheet (`xl/worksheets/_rels/sheetN.xml.rels`) holding one
-/// relationship per external link and one for the drawing `drawingN.xml` with
-/// the charts, or `None` if the worksheet has neither.
+/// relationship per external link, one for the drawing `drawingN.xml` with
+/// the charts and two for the notes `commentsN.xml` and their VML drawing
+/// `vmlDrawingN.vml`, or `None` if the worksheet has none of them.
 pub(crate) fn get_worksheet_xml_rels(
     worksheet: &Worksheet,
     drawing: Option<usize>,
+    notes: Option<usize>,
 ) -> Option<String> {
     let mut relationships_str: Vec<String> = vec![];
     let mut rel_id = 0;
@@ -195,6 +212,15 @@ pub(crate) fn get_worksheet_xml_rels(
         relationships_str.push(format!(
             "<Relationship Id=\"{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{number}.xml\"/>",
             drawing_relationship_id(worksheet)
+        ));
+    }
+    if let Some(number) = notes {
+        let (comments_id, vml_id) = comments_relationship_ids(worksheet, drawing.is_some());
+        relationships_str.push(format!(
+            "<Relationship Id=\"{comments_id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"../comments{number}.xml\"/>"
+        ));
+        relationships_str.push(format!(
+            "<Relationship Id=\"{vml_id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing\" Target=\"../drawings/vmlDrawing{number}.vml\"/>"
         ));
     }
     if relationships_str.is_empty() {
@@ -251,6 +277,7 @@ pub(crate) fn get_worksheet_xml(
     is_sheet_selected: bool,
     selected_cell: (i32, i32),
     has_drawing: bool,
+    has_comments: bool,
 ) -> String {
     let mut sheet_data_str: Vec<String> = vec![];
     let mut cols_str: Vec<String> = vec![];
@@ -822,6 +849,13 @@ pub(crate) fn get_worksheet_xml(
     } else {
         String::new()
     };
+    // CT_Worksheet: legacyDrawing (the VML of the notes) follows drawing.
+    let legacy_drawing = if has_comments {
+        let (_, vml_id) = comments_relationship_ids(worksheet, has_drawing);
+        format!("<legacyDrawing r:id=\"{vml_id}\"/>")
+    } else {
+        String::new()
+    };
 
     // The tab colour is read on import (`load_sheet_color`); without this it
     // was lost on every save. `<sheetPr>` comes first in a worksheet.
@@ -849,6 +883,7 @@ pub(crate) fn get_worksheet_xml(
   {data_validations}\
   {hyperlinks_section}\
   {drawing}\
+  {legacy_drawing}\
   {cf_ext_lst}\
 </worksheet>"
     )

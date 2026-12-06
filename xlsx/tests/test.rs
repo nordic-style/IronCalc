@@ -39,6 +39,24 @@ fn test_example() {
 }
 
 #[test]
+fn notes_from_excel_keep_their_author_apart() {
+    let model = load_from_xlsx("tests/example.xlsx", "en", "UTC", "en").unwrap();
+    let user_model = UserModel::from_model(model);
+    let notes = user_model.get_comments(0).unwrap();
+    let first = notes
+        .iter()
+        .find(|note| (note.row, note.column) == (2, 12))
+        .unwrap();
+    assert_eq!(first.author_name, "nicol");
+    assert_eq!(first.text, "This cell has bold! Text. Náguara!");
+    let second = notes
+        .iter()
+        .find(|note| (note.row, note.column) == (7, 11))
+        .unwrap();
+    assert_eq!(second.text, "There is a coment here, you know\n");
+}
+
+#[test]
 fn test_load_from_xlsx_bytes() {
     let file_path = std::path::Path::new("tests/example.xlsx");
     let mut file = fs::File::open(file_path).unwrap();

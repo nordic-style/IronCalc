@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 
+use super::comments::comment_cell;
 use super::history::{Diff, DiffType, QueueDiffs};
 
 /// One diff of an external diff list, as far as a change log needs it.
@@ -165,6 +166,30 @@ fn summarize(diff: &Diff, undo: bool) -> DiffSummary {
         | Diff::SetMergedCells { sheet, .. }
         | Diff::SetDataValidations { sheet, .. }
         | Diff::SetCharts { sheet, .. } => summary.sheet = Some(*sheet),
+        Diff::SetComments {
+            sheet,
+            old_value,
+            new_value,
+        } => {
+            summary.sheet = Some(*sheet);
+            // The cell whose note changed, when it is just one
+            let changed: Vec<(i32, i32)> = old_value
+                .iter()
+                .filter(|comment| !new_value.contains(comment))
+                .chain(
+                    new_value
+                        .iter()
+                        .filter(|comment| !old_value.contains(comment)),
+                )
+                .filter_map(comment_cell)
+                .collect();
+            if let Some(&(row, column)) = changed.first() {
+                if changed.iter().all(|&cell| cell == (row, column)) {
+                    summary.row = Some(row);
+                    summary.column = Some(column);
+                }
+            }
+        }
         Diff::NewSheet { index, .. }
         | Diff::RenameSheet { index, .. }
         | Diff::SetSheetColor { index, .. }
@@ -246,6 +271,26 @@ fn kind_of(diff: &Diff) -> &'static str {
         Diff::SetMergedCells { .. } => "SetMergedCells",
         Diff::SetDataValidations { .. } => "SetDataValidations",
         Diff::SetCharts { .. } => "SetCharts",
+        Diff::SetComments { .. } => "SetComments",
+    }
+}
+
+/// Whether the diff is the snapshot a structural action pushes so that its
+/// undo restores merged cells or notes exactly: part of that action, not a
+/// change of its own.
+fn is_snapshot(diff: &Diff) -> bool {
+    match diff {
+        Diff::SetMergedCells {
+            old_value,
+            new_value,
+            ..
+        } => old_value == new_value,
+        Diff::SetComments {
+            old_value,
+            new_value,
+            ..
+        } => old_value == new_value,
+        _ => false,
     }
 }
 
@@ -258,13 +303,14 @@ pub fn describe_external_diffs(diff_list_str: &[u8]) -> Result<Vec<DiffSummary>,
     let mut summaries = Vec::new();
     for queue_diff in queue_diffs_list {
         let undo = !matches!(queue_diff.r#type, DiffType::Redo);
-        if undo {
-            for diff in queue_diff.list.iter().rev() {
-                summaries.push(summarize(diff, true));
-            }
+        let diffs: Vec<&Diff> = if undo {
+            queue_diff.list.iter().rev().collect()
         } else {
-            for diff in &queue_diff.list {
-                summaries.push(summarize(diff, false));
+            queue_diff.list.iter().collect()
+        };
+        for diff in diffs {
+            if !is_snapshot(diff) {
+                summaries.push(summarize(diff, undo));
             }
         }
     }
@@ -297,5 +343,24 @@ mod tests {
         assert_eq!(summaries[1].kind, "InsertRows");
         assert_eq!((summaries[1].row, summaries[1].height), (Some(5), Some(2)));
         assert!(describe_external_diffs(&[1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn describes_notes_and_skips_snapshots() {
+        let model = new_empty_model();
+        let mut user = UserModel::from_model(model);
+        user.set_comment(0, 4, 3, "Prüfen", "Anna", None).unwrap();
+        user.flush_send_queue();
+        // Inserting rows moves the note: one change, not two.
+        user.insert_rows(0, 1, 1).unwrap();
+        let summaries = describe_external_diffs(&user.flush_send_queue()).unwrap();
+        assert_eq!(
+            summaries.iter().map(|s| s.kind).collect::<Vec<_>>(),
+            vec!["InsertRows"]
+        );
+        user.set_comment(0, 5, 3, "Geprüft", "Ben", None).unwrap();
+        let summaries = describe_external_diffs(&user.flush_send_queue()).unwrap();
+        assert_eq!(summaries[0].kind, "SetComments");
+        assert_eq!((summaries[0].row, summaries[0].column), (Some(5), Some(3)));
     }
 }

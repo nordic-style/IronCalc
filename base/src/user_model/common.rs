@@ -1077,9 +1077,11 @@ impl<'a> UserModel<'a> {
     /// See also [`Model::insert_rows`].
     pub fn insert_rows(&mut self, sheet: u32, row: i32, row_count: i32) -> Result<(), String> {
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_comments = self.model.workbook.worksheet(sheet)?.comments.clone();
         self.model.insert_rows(sheet, row, row_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.comments_snapshot_diffs(sheet, old_comments)?);
         diff_list.push(Diff::InsertRows {
             sheet,
             row,
@@ -1109,9 +1111,11 @@ impl<'a> UserModel<'a> {
         column_count: i32,
     ) -> Result<(), String> {
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_comments = self.model.workbook.worksheet(sheet)?.comments.clone();
         self.model.insert_columns(sheet, column, column_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.comments_snapshot_diffs(sheet, old_comments)?);
         diff_list.push(Diff::InsertColumns {
             sheet,
             column,
@@ -1174,9 +1178,11 @@ impl<'a> UserModel<'a> {
         })?;
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_comments = self.model.workbook.worksheet(sheet)?.comments.clone();
         let old_formulas = self.model.delete_rows_displacing(sheet, row, row_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.comments_snapshot_diffs(sheet, old_comments)?);
         diff_list.extend(link_diffs);
         diff_list.push(Diff::DeleteRows {
             sheet,
@@ -1255,11 +1261,13 @@ impl<'a> UserModel<'a> {
         })?;
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_comments = self.model.workbook.worksheet(sheet)?.comments.clone();
         let old_formulas = self
             .model
             .delete_columns_displacing(sheet, column, column_count)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.comments_snapshot_diffs(sheet, old_comments)?);
         diff_list.extend(link_diffs);
         diff_list.push(Diff::DeleteColumns {
             sheet,
@@ -1302,10 +1310,12 @@ impl<'a> UserModel<'a> {
         }
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_comments = self.model.workbook.worksheet(sheet)?.comments.clone();
         self.model
             .move_columns_action(sheet, column, column_count, new_delta)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.comments_snapshot_diffs(sheet, old_comments)?);
         diff_list.push(Diff::MoveColumns {
             sheet,
             column,
@@ -1345,10 +1355,12 @@ impl<'a> UserModel<'a> {
         }
 
         let old_merged_cells = self.model.get_merged_cells(sheet)?.to_vec();
+        let old_comments = self.model.workbook.worksheet(sheet)?.comments.clone();
         self.model
             .move_rows_action(sheet, row, row_count, new_delta)?;
 
         let mut diff_list = self.merged_cells_snapshot_diffs(sheet, old_merged_cells)?;
+        diff_list.extend(self.comments_snapshot_diffs(sheet, old_comments)?);
         diff_list.push(Diff::MoveRows {
             sheet,
             row,

@@ -2,6 +2,7 @@
 
 mod _rels;
 mod charts;
+mod comments;
 mod conditional_formatting;
 mod data_validation;
 pub(crate) mod doc_props;
@@ -67,6 +68,22 @@ fn get_content_types_xml(workbook: &Workbook, has_value_metadata: bool) -> Strin
     for chart in 1..=charts {
         content.push(format!(
             r#"<Override PartName="/xl/charts/chart{chart}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#
+        ));
+    }
+    let sheets_with_comments = workbook
+        .worksheets
+        .iter()
+        .filter(|worksheet| !worksheet.comments.is_empty())
+        .count();
+    if sheets_with_comments > 0 {
+        content.insert(
+            2,
+            r#"<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>"#.to_string(),
+        );
+    }
+    for comments in 1..=sheets_with_comments {
+        content.push(format!(
+            r#"<Override PartName="/xl/comments{comments}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#
         ));
     }
     content.push(
@@ -218,12 +235,39 @@ pub fn save_xlsx_to_writer<W: Write + Seek>(model: &Model, writer: W) -> Result<
         }
     }
 
+    // The comments part and VML drawing of every sheet with notes
+    // (comments1.xml and vmlDrawing1.vml, ...)
+    let mut notes: Vec<Option<usize>> = Vec::new();
+    let mut notes_count = 0;
+    for worksheet in &workbook.worksheets {
+        if worksheet.comments.is_empty() {
+            notes.push(None);
+        } else {
+            notes_count += 1;
+            notes.push(Some(notes_count));
+        }
+    }
+    if notes_count > 0 && drawing_count == 0 {
+        zip.add_directory("xl/drawings", options)?;
+    }
+    for (worksheet, number) in workbook.worksheets.iter().zip(&notes) {
+        let Some(number) = number else {
+            continue;
+        };
+        zip.start_file(format!("xl/comments{number}.xml"), options)?;
+        zip.write_all(comments::get_comments_xml(&worksheet.comments).as_bytes())?;
+        zip.start_file(format!("xl/drawings/vmlDrawing{number}.vml"), options)?;
+        zip.write_all(comments::get_vml_drawing_xml(&worksheet.comments, *number).as_bytes())?;
+    }
+
     zip.add_directory("xl/worksheets", options)?;
-    // sheet rels parts (one per sheet with external hyperlinks or charts)
+    // sheet rels parts (one per sheet with external hyperlinks, charts or notes)
     let mut has_worksheet_rels = false;
     for (sheet_index, worksheet) in workbook.worksheets.iter().enumerate() {
         let drawing = drawings[sheet_index].as_ref().map(|(number, _)| *number);
-        if let Some(rels_xml) = worksheets::get_worksheet_xml_rels(worksheet, drawing) {
+        if let Some(rels_xml) =
+            worksheets::get_worksheet_xml_rels(worksheet, drawing, notes[sheet_index])
+        {
             if !has_worksheet_rels {
                 zip.add_directory("xl/worksheets/_rels", options)?;
                 has_worksheet_rels = true;
@@ -261,6 +305,7 @@ pub fn save_xlsx_to_writer<W: Write + Seek>(model: &Model, writer: W) -> Result<
                 is_sheet_selected,
                 selected_cell,
                 drawings[sheet_index].is_some(),
+                notes[sheet_index].is_some(),
             )
             .as_bytes(),
         )?;

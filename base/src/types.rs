@@ -658,12 +658,30 @@ impl Default for Cell {
     }
 }
 
+/// A note on a cell (what Excel calls a note, its legacy comment): plain
+/// text, the name of its author and the cell, as an A1 reference such as `B3`.
 #[derive(Encode, Decode, Debug, PartialEq, Eq, Clone)]
 pub struct Comment {
     pub text: String,
     pub author_name: String,
     pub author_id: Option<String>,
     pub cell_ref: String,
+}
+
+/// A note on a cell as front ends read and write it: the cell by row and
+/// column instead of its reference.
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq, Clone)]
+pub struct CellComment {
+    /// The row of the cell, from 1.
+    pub row: i32,
+    /// The column of the cell, from 1.
+    pub column: i32,
+    /// The text of the note.
+    pub text: String,
+    /// The name of the person who wrote it, empty when unknown.
+    pub author_name: String,
+    /// An id of the author the front end knows them by, if any.
+    pub author_id: Option<String>,
 }
 
 // ECMA-376-1:2016 section 18.5.1.2

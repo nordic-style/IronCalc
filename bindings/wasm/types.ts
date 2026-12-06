@@ -840,6 +840,17 @@ export interface IronCalcTheme {
 }
 
 /** What one diff of an external diff list changes (Model.describeExternalDiffs). */
+/** A note on a cell (what Excel calls a note). */
+export interface CellComment {
+  row: number;
+  column: number;
+  text: string;
+  /** Empty when unknown */
+  author_name: string;
+  /** An id the front end knows the author by */
+  author_id?: string | null;
+}
+
 export interface DiffSummary {
   /** The diff's kind, such as `SetCellValue` or `InsertRows`. */
   kind: string;

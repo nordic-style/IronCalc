@@ -6,6 +6,7 @@ mod border_utils;
 mod cells_block;
 mod charts;
 mod clipboard;
+pub(crate) mod comments;
 mod common;
 mod conditional_formatting;
 mod data_validation;
